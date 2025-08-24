@@ -1,0 +1,10 @@
+[package]
+name = "tiny2d"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bytemuck = { version = "1.23.2", features = ["derive"] }
+glam = "0.30.5"
+miniquad = "0.4.8"
+resolver = "0.1.3"
