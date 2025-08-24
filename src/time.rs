@@ -12,9 +12,11 @@ impl Time {
     }
 
     pub fn tick(&mut self, _ctx: &mut mq::Context) {
-        // This method is kept for compatibility but may not work with current miniquad
-        // Use tick_simple() instead when context access is not available
-        self.tick_simple();
+        // Use miniquad's time function
+        let t = mq::date::now();
+        self.dt = (t - self.last_time) as f32;
+        self.now = t;
+        self.last_time = t;
     }
 
     pub fn tick_simple(&mut self) {

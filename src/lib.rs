@@ -57,7 +57,7 @@ impl<G: Game> App<G> {
         let mut eng = Engine {
             time: Time::new(),
             input: Input::new(),
-            renderer: Renderer2D::new(),
+            renderer: renderer.clone(),
         };
 
         game.init(&mut eng);
@@ -71,21 +71,27 @@ impl<G: Game> App<G> {
 }
 
 impl<G: Game> mq::EventHandler for App<G> {
-    fn update(&mut self) {
-        // Update time using a simple approach since we don't have context
-        self.engine.time.tick_simple();
+    fn update(&mut self, _ctx: &mut mq::Context) {
+        // Update time using the context
+        self.engine.time.tick(_ctx);
         self.game.update(&mut self.engine);
         self.engine.input.end_frame(); // clear per-frame transitions
     }
 
-    fn draw(&mut self) {
-        // For now, we'll do a simple clear and let the game render
-        // The actual rendering will need to be handled differently
+    fn draw(&mut self, ctx: &mut mq::Context) {
+        // Begin rendering
+        self.engine.renderer.begin(ctx, Color::from_rgba(0, 0, 0, 255));
+        
+        // Let the game render its objects
         self.game.render(&mut self.engine);
+        
+        // End rendering
+        self.engine.renderer.end(ctx);
     }
 
     fn key_down_event(
         &mut self,
+        _ctx: &mut mq::Context,
         keycode: mq::KeyCode,
         _mods: mq::KeyMods,
         _repeat: bool,
@@ -95,29 +101,30 @@ impl<G: Game> mq::EventHandler for App<G> {
 
     fn key_up_event(
         &mut self,
+        _ctx: &mut mq::Context,
         keycode: mq::KeyCode,
         _mods: mq::KeyMods,
     ) {
         self.engine.input.on_key_up(keycode);
     }
 
-    fn mouse_motion_event(&mut self, x: f32, y: f32) {
+    fn mouse_motion_event(&mut self, _ctx: &mut mq::Context, x: f32, y: f32) {
         self.engine.input.on_mouse_move(x, y);
     }
 
     fn mouse_button_down_event(
-        &mut self, btn: mq::MouseButton, _x: f32, _y: f32
+        &mut self, _ctx: &mut mq::Context, btn: mq::MouseButton, _x: f32, _y: f32
     ) {
         self.engine.input.on_mouse_down(btn);
     }
 
     fn mouse_button_up_event(
-        &mut self, btn: mq::MouseButton, _x: f32, _y: f32
+        &mut self, _ctx: &mut mq::Context, btn: mq::MouseButton, _x: f32, _y: f32
     ) {
         self.engine.input.on_mouse_up(btn);
     }
 
-    fn resize_event(&mut self, width: f32, height: f32) {
+    fn resize_event(&mut self, _ctx: &mut mq::Context, width: f32, height: f32) {
         // keep centered camera on resize
         let cam = Camera2D::new_centered(width, height);
         if let Ok(mut renderer) = self.renderer.lock() {
@@ -135,7 +142,7 @@ pub fn run<G: Game + 'static>(game: G) {
         high_dpi: true,
         ..Default::default()
     };
-    mq::start(conf, move || {
+    mq::start(conf, move |_ctx| {
         Box::new(App::new(game))
     });
 }

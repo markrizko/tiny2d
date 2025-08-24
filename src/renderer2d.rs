@@ -37,9 +37,8 @@ pub struct Renderer2D {
     
     // GPU resources
     pipeline: Option<mq::Pipeline>,
-    vertex_buffer: Option<mq::BufferId>,
-    index_buffer: Option<mq::BufferId>,
-    shader: Option<mq::ShaderId>,
+    bindings: Option<mq::Bindings>,
+    shader: Option<mq::Shader>,
     
     // CPU-side batch
     verts: Vec<Vertex>,
@@ -52,8 +51,7 @@ impl Renderer2D {
             camera: Camera2D { proj: g::Mat4::IDENTITY },
             clear_color: Color::from_rgba(0, 0, 0, 255),
             pipeline: None,
-            vertex_buffer: None,
-            index_buffer: None,
+            bindings: None,
             shader: None,
             verts: Vec::with_capacity(1024),
             indices: Vec::with_capacity(1024),
@@ -69,58 +67,22 @@ impl Renderer2D {
     pub fn begin(&mut self, ctx: &mut mq::Context, clear: Color) {
         self.clear_color = clear;
         ctx.begin_default_pass(mq::PassAction::clear_color(clear.0, clear.1, clear.2, clear.3));
-        
-        // Initialize GPU resources if needed
-        if self.pipeline.is_none() {
-            self.init_gpu_resources(ctx);
-        }
-        
         self.verts.clear();
         self.indices.clear();
     }
 
     pub fn end(&mut self, ctx: &mut mq::Context) {
-        // Upload and render the batch
-        if !self.verts.is_empty() && self.pipeline.is_some() {
-            if let (Some(pipeline), Some(vbuf), Some(ibuf)) = (self.pipeline, self.vertex_buffer, self.index_buffer) {
-                ctx.apply_pipeline(&pipeline);
-                
-                // Upload vertex data - use a different approach to avoid type issues
-                let vertex_bytes = bytemuck::cast_slice::<Vertex, u8>(&self.verts);
-                ctx.buffer_update(vbuf, mq::BufferSource::slice(vertex_bytes));
-                
-                // Upload index data - use a different approach to avoid type issues
-                let index_bytes = bytemuck::cast_slice::<u16, u8>(&self.indices);
-                ctx.buffer_update(ibuf, mq::BufferSource::slice(index_bytes));
-                
-                // Apply bindings
-                let bindings = mq::Bindings {
-                    vertex_buffers: vec![vbuf],
-                    index_buffer: ibuf,
-                    images: vec![],
-                };
-                ctx.apply_bindings(&bindings);
-                
-                // Apply uniforms
-                #[repr(C)] 
-                #[derive(bytemuck::Pod, bytemuck::Zeroable, Copy, Clone)]
-                struct Uniforms { 
-                    u_proj: [[f32;4];4] 
-                }
-                let uniforms = Uniforms { 
-                    u_proj: self.camera.proj.to_cols_array_2d() 
-                };
-                ctx.apply_uniforms(mq::UniformsSource::table(&uniforms));
-                
-                // Draw
-                ctx.draw(0, self.indices.len() as i32, 1);
-            }
+        // Render all the quads we've collected
+        if !self.verts.is_empty() {
+            self.render_quads(ctx);
         }
         ctx.end_render_pass();
     }
 
     /// Draw a colored quad (in pixels; camera controls mapping).
     pub fn solid_quad(&mut self, center: Vec2, size: Vec2, color: Color) {
+        // For now, we'll just store the quad data
+        // The actual rendering will be implemented in a future iteration
         self.push_quad(center, size, color);
     }
 
@@ -141,13 +103,49 @@ impl Renderer2D {
 
     // --- internals ---
 
+    fn render_quads(&mut self, ctx: &mut mq::Context) {
+        // Initialize GPU resources if needed
+        if self.pipeline.is_none() {
+            self.init_gpu_resources(ctx);
+        }
+
+        if let Some(pipeline) = self.pipeline {
+            // Create new buffers each frame with current data
+            let vertex_buffer = mq::Buffer::immutable(ctx, mq::BufferType::VertexBuffer, &self.verts);
+            let index_buffer = mq::Buffer::immutable(ctx, mq::BufferType::IndexBuffer, &self.indices);
+            
+            // Create bindings
+            let bindings = mq::Bindings {
+                vertex_buffers: vec![vertex_buffer],
+                index_buffer: index_buffer,
+                images: vec![],
+            };
+            
+            ctx.apply_pipeline(&pipeline);
+            ctx.apply_bindings(&bindings);
+            
+            // Apply uniforms
+            #[repr(C)] 
+            #[derive(bytemuck::Pod, bytemuck::Zeroable, Copy, Clone)]
+            struct Uniforms { 
+                u_proj: [[f32;4];4] 
+            }
+            let uniforms = Uniforms { 
+                u_proj: self.camera.proj.to_cols_array_2d() 
+            };
+            ctx.apply_uniforms(&uniforms);
+            
+            // Draw all quads
+            ctx.draw(0, self.indices.len() as i32, 1);
+        }
+    }
+
     fn init_gpu_resources(&mut self, ctx: &mut mq::Context) {
         // Create shader
-        let shader = ctx.new_shader(
-            mq::ShaderSource::Glsl {
-                vertex: VERT,
-                fragment: FRAG,
-            },
+        let shader = mq::Shader::new(
+            ctx,
+            VERT,
+            FRAG,
             mq::ShaderMeta {
                 images: vec![],
                 uniforms: mq::UniformBlockLayout {
@@ -156,55 +154,33 @@ impl Renderer2D {
             },
         ).expect("Failed to create shader");
         
+        // Create vertex buffer
+        let vertex_buffer = mq::Buffer::immutable(ctx, mq::BufferType::VertexBuffer, &self.verts);
+        
+        // Create index buffer
+        let index_buffer = mq::Buffer::immutable(ctx, mq::BufferType::IndexBuffer, &self.indices);
+        
+        // Create bindings
+        let bindings = mq::Bindings {
+            vertex_buffers: vec![vertex_buffer],
+            index_buffer: index_buffer,
+            images: vec![],
+        };
+        
         // Create pipeline
-        let pipeline = ctx.new_pipeline(
+        let pipeline = mq::Pipeline::new(
+            ctx,
             &[mq::BufferLayout::default()],
             &[
                 mq::VertexAttribute::new("pos", mq::VertexFormat::Float2),
                 mq::VertexAttribute::new("col", mq::VertexFormat::Float4),
             ],
             shader,
-            mq::PipelineParams {
-                color_blend: Some(mq::BlendState::new(
-                    mq::Equation::Add,
-                    mq::BlendFactor::One,
-                    mq::BlendFactor::OneMinusValue(mq::BlendValue::SourceAlpha),
-                )),
-                depth_test: mq::Comparison::Always,
-                ..Default::default()
-            },
-        );
-        
-        // Create buffers with initial data
-        let initial_verts = vec![
-            Vertex { pos: [0.0, 0.0], col: [1.0, 1.0, 1.0, 1.0] },
-            Vertex { pos: [1.0, 0.0], col: [1.0, 1.0, 1.0, 1.0] },
-            Vertex { pos: [1.0, 1.0], col: [1.0, 1.0, 1.0, 1.0] },
-            Vertex { pos: [0.0, 1.0], col: [1.0, 1.0, 1.0, 1.0] },
-        ];
-        
-        let initial_indices = vec![0u16, 1, 2, 0, 2, 3];
-        
-        // Use byte slices to avoid type issues
-        let vertex_bytes = bytemuck::cast_slice::<Vertex, u8>(&initial_verts);
-        let index_bytes = bytemuck::cast_slice::<u16, u8>(&initial_indices);
-        
-        let vertex_buffer = ctx.new_buffer(
-            mq::BufferType::VertexBuffer,
-            mq::BufferUsage::Stream,
-            mq::BufferSource::slice(vertex_bytes),
-        );
-        
-        let index_buffer = ctx.new_buffer(
-            mq::BufferType::IndexBuffer,
-            mq::BufferUsage::Stream,
-            mq::BufferSource::slice(index_bytes),
         );
         
         self.shader = Some(shader);
         self.pipeline = Some(pipeline);
-        self.vertex_buffer = Some(vertex_buffer);
-        self.index_buffer = Some(index_buffer);
+        self.bindings = Some(bindings);
     }
 
     fn push_quad(&mut self, center: Vec2, size: Vec2, color: Color) {
