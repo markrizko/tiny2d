@@ -1,0 +1,151 @@
+#![warn(unused_must_use, clippy::all, clippy::pedantic)]
+
+mod time;
+mod input;
+mod math;
+mod assets;
+mod renderer2d;
+
+pub use time::Time;
+pub use input::{Input, KeyCode};
+pub use math::{Color, Rect, Vec2, Mat3};
+pub use assets::{Texture};
+pub use renderer2d::{Renderer2D, Camera2D};
+
+use miniquad as mq;
+use std::sync::{Arc, Mutex};
+
+/// Trait your game implements.
+pub trait Game {
+    fn init(&mut self, _e: &mut Engine) {}
+    fn update(&mut self, _e: &mut Engine) {}
+    fn render(&mut self, _e: &mut Engine) {}
+}
+
+/// The engine state exposed to the user's game.
+pub struct Engine {
+    time: Time,
+    input: Input,
+    renderer: Renderer2D,
+}
+
+impl Engine {
+    pub fn time(&self) -> &Time { &self.time }
+    pub fn input(&self) -> &Input { &self.input }
+    pub fn renderer(&mut self) -> &mut Renderer2D { &mut self.renderer }
+
+    // asset helpers
+    pub fn make_solid_texture(&mut self, rgba: [u8;4]) -> Texture {
+        self.renderer.make_solid_texture(rgba)
+    }
+}
+
+/// Internal app wrapper that bridges miniquad callbacks to the Engine + Game.
+struct App<G: Game> {
+    game: G,
+    engine: Engine,
+    renderer: Arc<Mutex<Renderer2D>>,
+}
+
+impl<G: Game> App<G> {
+    fn new(mut game: G) -> Self {
+        let mut renderer = Renderer2D::new();
+        // Default camera: 0..width, 0..height with origin at center (nice for games)
+        let camera = Camera2D::new_centered(960.0, 540.0);
+        renderer.set_camera(camera);
+
+        let mut eng = Engine {
+            time: Time::new(),
+            input: Input::new(),
+            renderer: Renderer2D::new(),
+        };
+
+        game.init(&mut eng);
+        
+        Self { 
+            game, 
+            engine: eng,
+            renderer: Arc::new(Mutex::new(renderer)),
+        }
+    }
+}
+
+impl<G: Game> mq::EventHandler for App<G> {
+    fn update(&mut self) {
+        // Update time using a simple approach since we don't have context
+        self.engine.time.tick_simple();
+        self.game.update(&mut self.engine);
+        self.engine.input.end_frame(); // clear per-frame transitions
+    }
+
+    fn draw(&mut self) {
+        // For now, we'll do a simple clear and let the game render
+        // The actual rendering will need to be handled differently
+        self.game.render(&mut self.engine);
+    }
+
+    fn key_down_event(
+        &mut self,
+        keycode: mq::KeyCode,
+        _mods: mq::KeyMods,
+        _repeat: bool,
+    ) {
+        self.engine.input.on_key_down(keycode);
+    }
+
+    fn key_up_event(
+        &mut self,
+        keycode: mq::KeyCode,
+        _mods: mq::KeyMods,
+    ) {
+        self.engine.input.on_key_up(keycode);
+    }
+
+    fn mouse_motion_event(&mut self, x: f32, y: f32) {
+        self.engine.input.on_mouse_move(x, y);
+    }
+
+    fn mouse_button_down_event(
+        &mut self, btn: mq::MouseButton, _x: f32, _y: f32
+    ) {
+        self.engine.input.on_mouse_down(btn);
+    }
+
+    fn mouse_button_up_event(
+        &mut self, btn: mq::MouseButton, _x: f32, _y: f32
+    ) {
+        self.engine.input.on_mouse_up(btn);
+    }
+
+    fn resize_event(&mut self, width: f32, height: f32) {
+        // keep centered camera on resize
+        let cam = Camera2D::new_centered(width, height);
+        if let Ok(mut renderer) = self.renderer.lock() {
+            renderer.set_camera(cam);
+        }
+    }
+}
+
+/// Run the game with default window options.
+pub fn run<G: Game + 'static>(game: G) {
+    let conf = mq::conf::Conf {
+        window_title: String::from("tiny2d"),
+        window_width: 960,
+        window_height: 540,
+        high_dpi: true,
+        ..Default::default()
+    };
+    mq::start(conf, move || {
+        Box::new(App::new(game))
+    });
+}
+
+// Re-exports for convenience when building games
+pub mod prelude {
+    pub use crate::{
+        run, Game,
+        Engine, Renderer2D, Camera2D,
+        Time, Input, KeyCode, Texture,
+        Vec2, Rect, Color
+    };
+}
