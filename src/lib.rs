@@ -1,16 +1,16 @@
 #![warn(unused_must_use, clippy::all, clippy::pedantic)]
 
-mod time;
+mod assets;
 mod input;
 mod math;
-mod assets;
 mod renderer2d;
+mod time;
 
-pub use time::Time;
+pub use assets::Texture;
 pub use input::{Input, KeyCode};
-pub use math::{Color, Rect, Vec2, Mat3};
-pub use assets::{Texture};
-pub use renderer2d::{Renderer2D, Camera2D};
+pub use math::{Color, Mat3, Rect, Vec2};
+pub use renderer2d::{Camera2D, Renderer2D};
+pub use time::Time;
 
 use miniquad as mq;
 use std::sync::{Arc, Mutex};
@@ -30,12 +30,18 @@ pub struct Engine {
 }
 
 impl Engine {
-    pub fn time(&self) -> &Time { &self.time }
-    pub fn input(&self) -> &Input { &self.input }
-    pub fn renderer(&mut self) -> &mut Renderer2D { &mut self.renderer }
+    pub fn time(&self) -> &Time {
+        &self.time
+    }
+    pub fn input(&self) -> &Input {
+        &self.input
+    }
+    pub fn renderer(&mut self) -> &mut Renderer2D {
+        &mut self.renderer
+    }
 
     // asset helpers
-    pub fn make_solid_texture(&mut self, rgba: [u8;4]) -> Texture {
+    pub fn make_solid_texture(&mut self, rgba: [u8; 4]) -> Texture {
         self.renderer.make_solid_texture(rgba)
     }
 }
@@ -61,9 +67,9 @@ impl<G: Game> App<G> {
         };
 
         game.init(&mut eng);
-        
-        Self { 
-            game, 
+
+        Self {
+            game,
             engine: eng,
             renderer: Arc::new(Mutex::new(renderer)),
         }
@@ -80,11 +86,13 @@ impl<G: Game> mq::EventHandler for App<G> {
 
     fn draw(&mut self, ctx: &mut mq::Context) {
         // Begin rendering
-        self.engine.renderer.begin(ctx, Color::from_rgba(0, 0, 0, 255));
-        
+        self.engine
+            .renderer
+            .begin(ctx, Color::from_rgba(0, 0, 0, 255));
+
         // Let the game render its objects
         self.game.render(&mut self.engine);
-        
+
         // End rendering
         self.engine.renderer.end(ctx);
     }
@@ -99,12 +107,7 @@ impl<G: Game> mq::EventHandler for App<G> {
         self.engine.input.on_key_down(keycode);
     }
 
-    fn key_up_event(
-        &mut self,
-        _ctx: &mut mq::Context,
-        keycode: mq::KeyCode,
-        _mods: mq::KeyMods,
-    ) {
+    fn key_up_event(&mut self, _ctx: &mut mq::Context, keycode: mq::KeyCode, _mods: mq::KeyMods) {
         self.engine.input.on_key_up(keycode);
     }
 
@@ -113,13 +116,21 @@ impl<G: Game> mq::EventHandler for App<G> {
     }
 
     fn mouse_button_down_event(
-        &mut self, _ctx: &mut mq::Context, btn: mq::MouseButton, _x: f32, _y: f32
+        &mut self,
+        _ctx: &mut mq::Context,
+        btn: mq::MouseButton,
+        _x: f32,
+        _y: f32,
     ) {
         self.engine.input.on_mouse_down(btn);
     }
 
     fn mouse_button_up_event(
-        &mut self, _ctx: &mut mq::Context, btn: mq::MouseButton, _x: f32, _y: f32
+        &mut self,
+        _ctx: &mut mq::Context,
+        btn: mq::MouseButton,
+        _x: f32,
+        _y: f32,
     ) {
         self.engine.input.on_mouse_up(btn);
     }
@@ -142,17 +153,12 @@ pub fn run<G: Game + 'static>(game: G) {
         high_dpi: true,
         ..Default::default()
     };
-    mq::start(conf, move |_ctx| {
-        Box::new(App::new(game))
-    });
+    mq::start(conf, move |_ctx| Box::new(App::new(game)));
 }
 
 // Re-exports for convenience when building games
 pub mod prelude {
     pub use crate::{
-        run, Game,
-        Engine, Renderer2D, Camera2D,
-        Time, Input, KeyCode, Texture,
-        Vec2, Rect, Color
+        Camera2D, Color, Engine, Game, Input, KeyCode, Rect, Renderer2D, Texture, Time, Vec2, run,
     };
 }

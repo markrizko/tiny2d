@@ -7,8 +7,17 @@ struct Pong {
     speed: f32,
 }
 
-struct Ball { pos: Vec2, vel: Vec2, size: Vec2, color: Color }
-struct RectObj { pos: Vec2, size: Vec2, color: Color }
+struct Ball {
+    pos: Vec2,
+    vel: Vec2,
+    size: Vec2,
+    color: Color,
+}
+struct RectObj {
+    pos: Vec2,
+    size: Vec2,
+    color: Color,
+}
 
 impl Game for Pong {
     fn init(&mut self, e: &mut Engine) {
@@ -20,16 +29,24 @@ impl Game for Pong {
         let dt = e.time().dt.max(0.0);
 
         // Input for paddles
-        let up_l    = e.input().key_down(KeyCode::W);
-        let down_l  = e.input().key_down(KeyCode::S);
-        let up_r    = e.input().key_down(KeyCode::Up);
-        let down_r  = e.input().key_down(KeyCode::Down);
+        let up_l = e.input().key_down(KeyCode::W);
+        let down_l = e.input().key_down(KeyCode::S);
+        let up_r = e.input().key_down(KeyCode::Up);
+        let down_r = e.input().key_down(KeyCode::Down);
 
         let move_amt = self.speed * dt;
-        if up_l   { self.paddle_l.pos.y += move_amt; }
-        if down_l { self.paddle_l.pos.y -= move_amt; }
-        if up_r   { self.paddle_r.pos.y += move_amt; }
-        if down_r { self.paddle_r.pos.y -= move_amt; }
+        if up_l {
+            self.paddle_l.pos.y += move_amt;
+        }
+        if down_l {
+            self.paddle_l.pos.y -= move_amt;
+        }
+        if up_r {
+            self.paddle_r.pos.y += move_amt;
+        }
+        if down_r {
+            self.paddle_r.pos.y -= move_amt;
+        }
 
         // Ball movement
         self.ball.pos += self.ball.vel * dt;
@@ -39,16 +56,36 @@ impl Game for Pong {
         let half_h = 540.0 * 0.5;
 
         // Top/bottom bounce
-        if self.ball.pos.y + self.ball.size.y*0.5 >  half_h { self.ball.pos.y =  half_h - self.ball.size.y*0.5; self.ball.vel.y = -self.ball.vel.y; }
-        if self.ball.pos.y - self.ball.size.y*0.5 < -half_h { self.ball.pos.y = -half_h + self.ball.size.y*0.5; self.ball.vel.y = -self.ball.vel.y; }
+        if self.ball.pos.y + self.ball.size.y * 0.5 > half_h {
+            self.ball.pos.y = half_h - self.ball.size.y * 0.5;
+            self.ball.vel.y = -self.ball.vel.y;
+        }
+        if self.ball.pos.y - self.ball.size.y * 0.5 < -half_h {
+            self.ball.pos.y = -half_h + self.ball.size.y * 0.5;
+            self.ball.vel.y = -self.ball.vel.y;
+        }
 
         // Paddle collisions
-        if aabb_overlap(self.ball.pos, self.ball.size, self.paddle_l.pos, self.paddle_l.size) && self.ball.vel.x < 0.0 {
-            self.ball.pos.x = self.paddle_l.pos.x + self.paddle_l.size.x*0.5 + self.ball.size.x*0.5;
+        if aabb_overlap(
+            self.ball.pos,
+            self.ball.size,
+            self.paddle_l.pos,
+            self.paddle_l.size,
+        ) && self.ball.vel.x < 0.0
+        {
+            self.ball.pos.x =
+                self.paddle_l.pos.x + self.paddle_l.size.x * 0.5 + self.ball.size.x * 0.5;
             self.ball.vel.x = -self.ball.vel.x;
         }
-        if aabb_overlap(self.ball.pos, self.ball.size, self.paddle_r.pos, self.paddle_r.size) && self.ball.vel.x > 0.0 {
-            self.ball.pos.x = self.paddle_r.pos.x - self.paddle_r.size.x*0.5 - self.ball.size.x*0.5;
+        if aabb_overlap(
+            self.ball.pos,
+            self.ball.size,
+            self.paddle_r.pos,
+            self.paddle_r.size,
+        ) && self.ball.vel.x > 0.0
+        {
+            self.ball.pos.x =
+                self.paddle_r.pos.x - self.paddle_r.size.x * 0.5 - self.ball.size.x * 0.5;
             self.ball.vel.x = -self.ball.vel.x;
         }
 
@@ -62,7 +99,7 @@ impl Game for Pong {
     fn render(&mut self, e: &mut Engine) {
         let r = e.renderer();
 
-        r.solid_quad(self.ball.pos,  self.ball.size,  self.ball.color);
+        r.solid_quad(self.ball.pos, self.ball.size, self.ball.color);
         r.solid_quad(self.paddle_l.pos, self.paddle_l.size, self.paddle_l.color);
         r.solid_quad(self.paddle_r.pos, self.paddle_r.size, self.paddle_r.color);
     }

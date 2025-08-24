@@ -52,9 +52,19 @@ impl Input {
     }
 
     // Queries
-    pub fn key_down(&self, key: mq::KeyCode) -> bool { self.down.contains(&key) }
-    pub fn key_pressed(&self, key: mq::KeyCode) -> bool { self.pressed.contains(&key) }
-    pub fn key_released(&self, key: mq::KeyCode) -> bool { self.released.contains(&key) }
-    pub fn mouse_position(&self) -> (f32, f32) { self.mouse_pos }
-    pub fn mouse_down_btn(&self, b: mq::MouseButton) -> bool { self.mouse_down.contains(&b) }
+    pub fn key_down(&self, key: mq::KeyCode) -> bool {
+        self.down.contains(&key)
+    }
+    pub fn key_pressed(&self, key: mq::KeyCode) -> bool {
+        self.pressed.contains(&key)
+    }
+    pub fn key_released(&self, key: mq::KeyCode) -> bool {
+        self.released.contains(&key)
+    }
+    pub fn mouse_position(&self) -> (f32, f32) {
+        self.mouse_pos
+    }
+    pub fn mouse_down_btn(&self, b: mq::MouseButton) -> bool {
+        self.mouse_down.contains(&b)
+    }
 }
